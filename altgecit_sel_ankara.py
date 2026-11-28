@@ -48,6 +48,7 @@ import numpy as np
 import pandas as pd
 import pyproj
 import rasterio
+from shapely import contains_xy
 from shapely.geometry import LineString, Point
 from shapely.strtree import STRtree
 
@@ -66,6 +67,7 @@ OUT_UP_CSV = os.path.join(BASE, "Ankara_OSM_Alt_Gecitler.csv")
 OUT_SEL_CSV = os.path.join(BASE, "Ankara_OSM_Sel_Riskli_Noktalar.csv")
 OUT_ILCE_CSV = os.path.join(BASE, "Ankara_OSM_Sel_Ilce_Ozeti.csv")
 OUT_SUMMARY = os.path.join(BASE, "sel_analiz_ozet.json")
+OUT_DROP_CSV = os.path.join(BASE, "Ankara_OSM_Il_Disi_Ayiklanan.csv")
 
 RES = 30.0
 CRS = 32636
@@ -111,6 +113,12 @@ def load_jsonl(path):
             if line:
                 out.append(json.loads(line))
     return out
+
+
+def ankara_polygon():
+    """Ankara il sınırı: ilçe sınırlarının birleşimi (UTM 36N)."""
+    import geopandas as gpd
+    return gpd.read_file(ILCE).to_crs(CRS).geometry.union_all()
 
 
 def xy_of(coords):
@@ -690,7 +698,15 @@ def main():
             key=lambda p: (p[0] - base["_low_xy"][0]) ** 2 +
                           (p[1] - base["_low_xy"][1]) ** 2)
         merged.append(base)
-    structures = merged
+    # Overpass bbox'ı komşu illeri de kapsıyor: il sınırı dışındaki yapıları ayıkla
+    poly = ankara_polygon()
+    ok = contains_xy(poly,
+                     [s["_low_xy"][0] for s in merged],
+                     [s["_low_xy"][1] for s in merged])
+    dropped_outside = [s for s, k in zip(merged, ok) if not k]
+    structures = [s for s, k in zip(merged, ok) if k]
+    print(f"      -> il sınırı dışında {len(dropped_outside):,} yapı ayıklandı",
+          flush=True)
     for i, s in enumerate(structures):
         s["yapi_id"] = f"AG{i+1:04d}"
     print(f"      -> aynı konum birleştirmesi sonrası {len(structures):,} yapı",
@@ -785,7 +801,8 @@ def main():
             (rtpi[500] >= 0.5) & (rtpi[500] <= 18.0) &
             (rstd[500] <= 14.0))
     ci = np.where(cand)[0]
-    print(f"      -> aday: {len(ci):,}", flush=True)
+    ci = ci[contains_xy(poly, road_xy[ci, 0], road_xy[ci, 1])]
+    print(f"      -> aday (il sınırı içinde): {len(ci):,}", flush=True)
 
     # 120 m ızgarada tekilleştir; her hücrenin en düşük kotlu noktası
     cell = {}
@@ -933,6 +950,19 @@ def main():
     df_up = pd.DataFrame([up_row(s) for s in structures])
     df_up.to_csv(OUT_UP_CSV, index=False, encoding="utf-8-sig")
 
+    if dropped_outside:
+        disi = []
+        for s in dropped_outside:
+            lon, lat = tr_inv.transform(*s["_low_xy"])
+            disi.append({
+                "osm_idler": ";".join(str(v) for v in s["osm_ids"]),
+                "gecit_tipi": s["gecit_tipi"], "ad": s["ad"],
+                "lon": round(lon, 6), "lat": round(lat, 6),
+                "kot_min_m": s["kot_min_m"],
+            })
+        pd.DataFrame(disi).to_csv(OUT_DROP_CSV, index=False,
+                                  encoding="utf-8-sig")
+
     sel_rows = [up_row(s) for s in structures
                 if s["sel_risk_seviyesi"] in ("Çok Yüksek", "Yüksek", "Orta")]
     for h in hotspots:
@@ -1004,6 +1034,7 @@ def main():
         "en_yuksek_risk": max(s["sel_risk_skoru"] for s in structures),
         "su_yolu_sayisi": len(wlines),
         "ilce_sayisi": int(df_ilce["ilce"].replace("", np.nan).nunique()),
+        "il_disi_ayiklanan": len(dropped_outside),
     }
     with open(OUT_SUMMARY, "w", encoding="utf-8") as fh:
         json.dump(summary, fh, ensure_ascii=False, indent=2)
@@ -1017,7 +1048,8 @@ def main():
     print(f"Sel riski Yüksek        : {summary['yuksek']:,}")
     print(f"Sel riskli yol noktası  : {len(hotspots):,}")
     print(f"Süre                    : {time.time()-t0:.0f} sn")
-    for p in (OUT_JSONL, OUT_UP_CSV, OUT_SEL_CSV, OUT_ILCE_CSV, OUT_SUMMARY):
+    for p in (OUT_JSONL, OUT_UP_CSV, OUT_SEL_CSV, OUT_ILCE_CSV, OUT_SUMMARY,
+              OUT_DROP_CSV):
         print(f"-> {p}")
 
 
