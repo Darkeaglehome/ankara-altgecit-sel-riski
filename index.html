@@ -1,0 +1,238 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Ankara Alt Geçit ve Tünel Sel Riski</title>
+<meta name="description" content="Ankara'daki 204 alt geçit ve tünelin Copernicus DEM ve OSM verisiyle sel riski analizi; interaktif harita ve raporlar.">
+<style>
+  :root {
+    --deep:#0E2A47; --deep2:#12395E; --water:#1F6F8B; --aqua:#3AA6B9;
+    --red:#C0392B; --orange:#E67E22; --yellow:#D4AC0D; --green:#27AE60;
+    --text:#22313F; --muted:#71808F; --line:#E3EAF0; --bg:#F4F7FA;
+  }
+  * { box-sizing:border-box; }
+  body {
+    margin:0; background:var(--bg); color:var(--text);
+    font-family:"Segoe UI",-apple-system,BlinkMacSystemFont,Arial,sans-serif;
+    line-height:1.6; -webkit-font-smoothing:antialiased;
+  }
+  .wrap { max-width:1060px; margin:0 auto; padding:0 24px; }
+
+  header {
+    background:linear-gradient(155deg,#0B1F33 0%,var(--deep) 45%,var(--water) 100%);
+    color:#fff; padding:66px 0 70px; position:relative; overflow:hidden;
+  }
+  header::before {
+    content:""; position:absolute; inset:auto -10% -55% -10%; height:70%;
+    background:radial-gradient(ellipse at 30% 0%,rgba(58,166,185,.38),transparent 62%);
+  }
+  header::after {
+    content:""; position:absolute; right:-90px; top:-90px; width:340px; height:340px;
+    border:1px solid rgba(255,255,255,.10); border-radius:50%;
+  }
+  .kicker { font-size:11px; letter-spacing:2.2px; text-transform:uppercase;
+            color:#8FD3E0; font-weight:700; }
+  h1 { font-size:clamp(27px,4.3vw,43px); line-height:1.14; margin:14px 0 16px; letter-spacing:-.6px; }
+  header p { max-width:620px; color:#CBDDE7; font-size:16px; margin:0 0 26px; }
+  .cta { display:flex; flex-wrap:wrap; gap:10px; }
+  .btn { text-decoration:none; font-size:14px; font-weight:600; padding:11px 20px;
+         border-radius:8px; border:1px solid transparent; transition:filter .15s, background .15s; }
+  .btn.primary { background:#fff; color:var(--deep); }
+  .btn.ghost { border-color:rgba(255,255,255,.42); color:#fff; }
+  .btn:hover { filter:brightness(1.06); }
+
+  .stats { display:grid; grid-template-columns:repeat(4,1fr); gap:1px; background:var(--line);
+           border-radius:14px; overflow:hidden; margin:-38px 0 0; position:relative; z-index:3;
+           box-shadow:0 12px 32px rgba(14,42,71,.13); }
+  .stat { background:#fff; padding:22px 20px; }
+  .stat b { display:block; font-size:27px; color:var(--deep); line-height:1.1;
+            font-variant-numeric:tabular-nums; }
+  .stat span { font-size:12px; color:var(--muted); }
+
+  section { padding:58px 0 6px; }
+  h2 { font-size:23px; color:var(--deep); margin:0 0 6px; letter-spacing:-.3px; }
+  .sub { color:var(--muted); font-size:14px; margin:0 0 26px; }
+
+  .grid { display:grid; grid-template-columns:1.15fr .85fr; gap:24px; align-items:start; }
+  .panel { background:#fff; border:1px solid var(--line); border-radius:14px; padding:24px 26px; }
+  .panel h3 { margin:0 0 14px; font-size:15px; color:var(--deep); }
+
+  .lv { display:grid; grid-template-columns:88px 1fr 44px; gap:10px; align-items:center;
+        font-size:12.5px; margin-bottom:11px; }
+  .lv .bar { height:9px; border-radius:5px; background:#EDF2F6; overflow:hidden; }
+  .lv .bar i { display:block; height:100%; border-radius:5px; }
+  .lv .n { text-align:right; color:var(--muted); font-variant-numeric:tabular-nums; }
+
+  table.rank { width:100%; border-collapse:collapse; font-size:12.5px; }
+  table.rank th { text-align:left; font-size:10.5px; letter-spacing:.6px; text-transform:uppercase;
+                  color:var(--muted); font-weight:600; padding:0 8px 8px; border-bottom:1px solid var(--line); }
+  table.rank td { padding:8px; border-bottom:1px solid #F1F5F8; }
+  table.rank tr:last-child td { border-bottom:0; }
+  table.rank td:last-child { text-align:right; font-weight:700; font-variant-numeric:tabular-nums; }
+  .dot { display:inline-block; width:8px; height:8px; border-radius:50%; margin-right:6px; }
+
+  .method { background:#fff; border:1px solid var(--line); border-radius:14px; padding:28px 30px; }
+  .method h3 { margin:0 0 6px; font-size:15px; color:var(--deep); }
+  .method p { font-size:14px; color:#465665; margin:0 0 18px; }
+  .method p:last-child { margin-bottom:0; }
+  .chips { display:flex; flex-wrap:wrap; gap:8px; margin-top:14px; }
+  .chip { font-size:12px; background:var(--bg); border:1px solid var(--line);
+          border-radius:6px; padding:5px 10px; color:#465665; }
+
+  .docs { display:grid; grid-template-columns:repeat(3,1fr); gap:14px; }
+  .doc { display:block; text-decoration:none; background:#fff; border:1px solid var(--line);
+         border-radius:12px; padding:18px 20px; transition:transform .15s, box-shadow .15s; }
+  .doc:hover { transform:translateY(-2px); box-shadow:0 10px 24px rgba(14,42,71,.10); }
+  .doc b { display:block; font-size:14px; color:var(--deep); margin-bottom:3px; }
+  .doc span { font-size:12px; color:var(--muted); }
+
+  footer { margin-top:56px; padding:26px 0 40px; border-top:1px solid var(--line); }
+  footer .wrap { display:flex; flex-wrap:wrap; gap:8px 22px; justify-content:space-between;
+                 font-size:12.5px; color:var(--muted); }
+  footer a { color:var(--deep); text-decoration:none; font-weight:600; }
+  footer a:hover { text-decoration:underline; }
+
+  @media (max-width:860px) {
+    .stats { grid-template-columns:1fr 1fr; }
+    .grid, .docs { grid-template-columns:1fr; }
+    header { padding:52px 0 62px; }
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="wrap">
+    <div class="kicker">Ankara · Açık Veri · Hidrolojik Ön Değerlendirme</div>
+    <h1>Alt Geçit ve Tünellerde<br>Sel Baskını Riski</h1>
+    <p>
+      Ankara il sınırlarındaki 204 alt geçit ve tünel yapısı, OpenStreetMap envanteri ve
+      Copernicus DEM GLO-30 yükseklik modeliyle sel riski açısından puanlandı.
+      Şehir genelinde 400 riskli yol kesimi de aynı hidrolojik modelle tarandı.
+    </p>
+    <div class="cta">
+      <a class="btn primary" href="Ankara_OSM_Alt_Gecit_Sel_Harita.html">İnteraktif Haritayı Aç</a>
+      <a class="btn ghost" href="Ankara_Alt_Gecit_Sel_Risk_Raporu.docx">Word Raporu</a>
+      <a class="btn ghost" href="Ankara_Alt_Gecit_Sel_Analizi.xlsx">Excel Kitabı</a>
+    </div>
+  </div>
+</header>
+
+<div class="wrap">
+  <div class="stats">
+    <div class="stat"><b>204</b><span>alt geçit / tünel yapısı</span></div>
+    <div class="stat"><b>22</b><span>çok yüksek + yüksek riskli</span></div>
+    <div class="stat"><b>400</b><span>taranan riskli yol kesimi</span></div>
+    <div class="stat"><b>5.450</b><span>referans su yolu çizgisi</span></div>
+  </div>
+
+  <section>
+    <h2>Risk dağılımı ve öncelikli yapılar</h2>
+    <p class="sub">0-100 Sel Risk Skoru; çukur, akış birikimi, havza derinliği, memba eğimi, dere yakınlığı ve maruziyet bileşenlerinden oluşur.</p>
+    <div class="grid">
+      <div class="panel">
+        <h3>En yüksek riskli 10 yapı</h3>
+        <table class="rank">
+          <thead><tr><th>#</th><th>Yapı</th><th>İlçe</th><th>Dere</th><th>Skor</th></tr></thead>
+          <tbody>
+            <tr><td>1</td><td><span class="dot" style="background:#C0392B"></span>AG0044 · Yaya</td><td>Çankaya</td><td>İncesu Deresi</td><td>75</td></tr>
+            <tr><td>2</td><td><span class="dot" style="background:#C0392B"></span>AG0136 · Araç</td><td>Çankaya</td><td>İncesu Deresi</td><td>72</td></tr>
+            <tr><td>3</td><td><span class="dot" style="background:#E67E22"></span>AG0058 · Araç</td><td>Mamak</td><td>Hatip Çayı</td><td>68</td></tr>
+            <tr><td>4</td><td><span class="dot" style="background:#E67E22"></span>AG0174 · Yaya</td><td>Çankaya</td><td>İncesu Deresi</td><td>68</td></tr>
+            <tr><td>5</td><td><span class="dot" style="background:#E67E22"></span>AG0137 · Yapım/Proje</td><td>Çankaya</td><td>İncesu Deresi</td><td>67</td></tr>
+            <tr><td>6</td><td><span class="dot" style="background:#E67E22"></span>AG0167 · Tünel</td><td>Çankaya</td><td>İncesu Deresi</td><td>67</td></tr>
+            <tr><td>7</td><td><span class="dot" style="background:#E67E22"></span>AG0171 · Yaya</td><td>Çankaya</td><td>İncesu Deresi</td><td>67</td></tr>
+            <tr><td>8</td><td><span class="dot" style="background:#E67E22"></span>AG0052 · Yaya</td><td>Mamak</td><td>Hatip Çayı</td><td>66</td></tr>
+            <tr><td>9</td><td><span class="dot" style="background:#E67E22"></span>AG0170 · Yapı Geçişi</td><td>Çankaya</td><td>İncesu Deresi</td><td>66</td></tr>
+            <tr><td>10</td><td><span class="dot" style="background:#E67E22"></span>AG0059 · Araç</td><td>Mamak</td><td>Hatip Çayı</td><td>65</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="panel">
+        <h3>Seviye dağılımı (204 yapı)</h3>
+        <div class="lv"><span>Çok Yüksek</span><span class="bar"><i style="width:1%;background:#C0392B"></i></span><span class="n">2</span></div>
+        <div class="lv"><span>Yüksek</span><span class="bar"><i style="width:10%;background:#E67E22"></i></span><span class="n">20</span></div>
+        <div class="lv"><span>Orta</span><span class="bar"><i style="width:16%;background:#D4AC0D"></i></span><span class="n">32</span></div>
+        <div class="lv"><span>Düşük</span><span class="bar"><i style="width:38%;background:#27AE60"></i></span><span class="n">77</span></div>
+        <div class="lv"><span>Çok Düşük</span><span class="bar"><i style="width:36%;background:#95A5A6"></i></span><span class="n">73</span></div>
+        <p style="font-size:12px;color:#71808F;margin:16px 0 0">
+          Yapıların %49'u Çankaya'da; ortalama skorda ise Mamak (49,3) ilk sırada.
+          En riskli noktalar İncesu Deresi ve Hatip Çayı vadilerinde kümeleniyor.
+        </p>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <h2>Yöntem</h2>
+    <p class="sub">Tamamı açık veri; saha ölçümü içermeyen ön değerlendirme.</p>
+    <div class="method">
+      <h3>1 · Envanter ve birleştirme</h3>
+      <p>
+        OSM üzerindeki <code>tunnel</code> ve negatif katmanlı (<code>layer&lt;0</code>) geçişler
+        çekilir; aynı yapının giriş/gövde/çıkış parçaları 80 m ızgarada birleştirilir.
+        1.448 ham way, 204 tekil yapıya indirgenir.
+      </p>
+      <h3>2 · Hidrolojik model</h3>
+      <p>
+        Her yapının en düşük kotlu noktası 30 m DEM üzerinde bulunur; 1,2-1,5 km pencerede
+        Priority-Flood akış birikimi, yerel çukur derinliği, havza derinliği, memba eğimi ve
+        en yakın su yoluna mesafe hesaplanır.
+      </p>
+      <h3>3 · Skorlama</h3>
+      <p>
+        Çukur derinliği (0-25), akış birikimi (0-25), havza derinliği (0-12), memba eğimi
+        (0-12), dere yakınlığı (0-10) ve maruziyet (0-16) toplanarak 0-100 skor elde edilir;
+        2 ha altındaki havzalarda DEM gürültüsüne karşı indirim uygulanır.
+      </p>
+      <div class="chips">
+        <span class="chip">Priority-Flood</span>
+        <span class="chip">Copernicus DEM GLO-30</span>
+        <span class="chip">OSM tunnel / layer&lt;0</span>
+        <span class="chip">UTM 36N</span>
+        <span class="chip">Google Maps bağlantılı popup</span>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <h2>Dosyalar</h2>
+    <p class="sub">Harita, raporlar ve ham veri setleri.</p>
+    <div class="docs">
+      <a class="doc" href="Ankara_OSM_Alt_Gecit_Sel_Harita.html">
+        <b>İnteraktif Harita</b><span>604 nokta · 4 ESRI altlık · filtre + arama</span>
+      </a>
+      <a class="doc" href="Ankara_Alt_Gecit_Sel_Risk_Raporu.docx">
+        <b>Word Raporu</b><span>Yöntem, ilk 20 yapı, öneriler, sınırlamalar</span>
+      </a>
+      <a class="doc" href="Ankara_Alt_Gecit_Sel_Analizi.xlsx">
+        <b>Excel Kitabı</b><span>5 sayfa: özet, envanter, riskli noktalar, ilçe, metodoloji</span>
+      </a>
+      <a class="doc" href="Ankara_OSM_Alt_Gecitler.csv">
+        <b>Yapı Envanteri (CSV)</b><span>204 yapı ve skor bileşenleri</span>
+      </a>
+      <a class="doc" href="Ankara_OSM_Sel_Riskli_Noktalar.csv">
+        <b>Riskli Noktalar (CSV)</b><span>454 kayıt: yapılar + yol kesimleri</span>
+      </a>
+      <a class="doc" href="Ankara_OSM_Sel_Ilce_Ozeti.csv">
+        <b>İlçe Özeti (CSV)</b><span>8 ilçe için ortalama ve maksimum skorlar</span>
+      </a>
+    </div>
+  </section>
+</div>
+
+<footer>
+  <div class="wrap">
+    <div>Veri: © OpenStreetMap katkıcıları · DEM: Copernicus GLO-30 (ESA) · Altlık: Esri</div>
+    <div>
+      <a href="https://github.com/Darkeaglehome/ankara-altgecit-sel-riski">GitHub deposu</a> ·
+      <a href="https://github.com/Darkeaglehome/ankara-altgecit-sel-riski/blob/main/README.md">README</a> ·
+      MIT
+    </div>
+  </div>
+</footer>
+
+</body>
+</html>
